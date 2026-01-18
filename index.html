@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Lightroom-Fake</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/piexifjs@1.0.6/piexif.js"></script>
+
+    <style>
+        /* [CSS 구역] */
+        body {
+            background-color: #1e1e1e;
+            color: #e0e0e0;
+            font-family: sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100dvh;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .canvas-container {
+            flex: 7;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #121212;
+            position: relative;
+            padding: 20px;
+            overflow: hidden;
+        }
+
+        canvas {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+        }
+
+        .controls {
+            flex: 3;
+            background-color: #2b2b2b;
+            border-left: 1px solid #444;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .fixed-area {
+            padding: 20px;
+            background-color: #2b2b2b;
+            border-bottom: 1px solid #444;
+            flex-shrink: 0;
+            z-index: 10;
+        }
+
+        .scroll-area {
+            padding: 20px;
+            overflow-y: auto;
+            flex-grow: 1;
+            padding-bottom: 450px;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* 슬라이더 스타일 */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            background: transparent;
+            margin: 2px 0;
+            touch-action: pan-y;
+            position: relative;
+            z-index: 10;
+            padding: 10px 0;
+        }
+
+        input[type=range]:focus {
+            outline: none;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #444;
+            border-radius: 3px;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 28px;
+            width: 28px;
+            border-radius: 50%;
+            background: #4a90e2;
+            cursor: pointer;
+            margin-top: -11px;
+            box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+            border: 2px solid #fff;
+            position: relative;
+            z-index: 20;
+        }
+
+        input[type=range]::-moz-range-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #444;
+            border-radius: 3px;
+        }
+
+        input[type=range]::-moz-range-thumb {
+            height: 28px;
+            width: 28px;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            background: #4a90e2;
+            cursor: pointer;
+        }
+
+        @media (max-width: 768px) {
+            body {
+                flex-direction: column;
+            }
+
+            .canvas-container {
+                flex: 4;
+                padding: 10px;
+                min-height: 40dvh;
+            }
+
+            .controls {
+                flex: 6;
+                border-left: none;
+                border-top: 1px solid #444;
+            }
+        }
+
+        /* [v1.7.3 변경] 히스토그램 캔버스 스타일 개선 */
+        #histogramCanvas {
+            width: 100%;
+            height: 100px;
+            background-color: #222;
+            /* 배경을 살짝 밝게 */
+            margin-bottom: 5px;
+            border-radius: 4px;
+            border: 1px solid #555;
+            /* 테두리 추가 */
+            box-sizing: border-box;
+            /* 테두리 포함해서 크기 계산 */
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+            background: #333;
+            padding: 12px;
+            border-radius: 8px;
+        }
+
+        .control-group h3 {
+            margin: 0 0 15px 0;
+            font-size: 14px;
+            color: #aaa;
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+        }
+
+        label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            margin-bottom: 5px;
+            color: #ccc;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        button,
+        .file-upload {
+            background: #4a90e2;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            flex: 1;
+            font-size: 14px;
+            font-weight: bold;
+            height: 45px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 0 10px;
+            box-sizing: border-box;
+        }
+
+        #resetBtn {
+            background-color: #ff5555;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        #compare-guide {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="canvas-container">
+        <canvas id="mainCanvas"></canvas>
+        <div id="compare-guide">꾹 누르면 원본 보기</div>
+        <div id="placeholder" style="position:absolute; color:#666; text-align:center;">
+            사진 열기 버튼을<br>눌러주세요
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="fixed-area">
+            <div class="btn-group">
+                <label class="file-upload">
+                    📷 열기
+                    <input type="file" id="uploadBtn" accept="image/*">
+                </label>
+                <button id="saveBtn">💾 저장</button>
+            </div>
+            <canvas id="histogramCanvas"></canvas>
+        </div>
+
+        <div class="scroll-area">
+            <div class="control-group">
+                <h3>기본 톤</h3>
+                <label>노출 <span id="val-exposure">0</span></label>
+                <input type="range" id="exposure" min="-100" max="100" value="0">
+                <label>대비 <span id="val-contrast">0</span></label>
+                <input type="range" id="contrast" min="-100" max="100" value="0">
+                <label>밝은 영역 <span id="val-highlights">0</span></label>
+                <input type="range" id="highlights" min="-100" max="100" value="0">
+                <label>어두운 영역 <span id="val-shadows">0</span></label>
+                <input type="range" id="shadows" min="-100" max="100" value="0">
+                <label>흰색 계열 <span id="val-whites">0</span></label>
+                <input type="range" id="whites" min="-100" max="100" value="0">
+                <label>검정 계열 <span id="val-blacks">0</span></label>
+                <input type="range" id="blacks" min="-100" max="100" value="0">
+            </div>
+            <div class="control-group">
+                <h3>색상</h3>
+                <label>색온도 <span id="val-temperature">0</span></label>
+                <input type="range" id="temperature" min="-100" max="100" value="0">
+                <label>색조 <span id="val-tint">0</span></label>
+                <input type="range" id="tint" min="-100" max="100" value="0">
+                <label>생동감 <span id="val-vibrance">0</span></label>
+                <input type="range" id="vibrance" min="-100" max="100" value="0">
+                <label>채도 <span id="val-saturation">0</span></label>
+                <input type="range" id="saturation" min="-100" max="100" value="0">
+                <label style="justify-content: start; gap: 10px; align-items: center; margin-top:10px;">
+                    <input type="checkbox" id="grayscale" style="width: auto; height: auto;"> 흑백 전환
+                </label>
+            </div>
+            <div class="control-group">
+                <h3>효과</h3>
+                <label>비네팅 <span id="val-vignette">0</span></label>
+                <input type="range" id="vignette" min="-100" max="100" value="0">
+            </div>
+
+            <button id="resetBtn">🗑️ 전체 초기화</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const histCanvas = document.getElementById('histogramCanvas');
+        const histCtx = histCanvas.getContext('2d');
+        const guideText = document.getElementById('compare-guide');
+
+        let originalImage = null;
+        let originalExifStr = null;
+        let isComparing = false;
+
+        const sliderIds = [
+            'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks',
+            'vibrance', 'saturation', 'temperature', 'tint', 'vignette'
+        ];
+
+        const lastValues = {};
+        sliderIds.forEach(id => lastValues[id] = 0);
+
+        if (typeof piexif === 'undefined') {
+            console.warn("Exif 라이브러리 로드 실패");
+        }
+
+        document.getElementById('uploadBtn').addEventListener('change', function (e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (event) {
+                try { originalExifStr = piexif.load(event.target.result); } catch (err) { originalExifStr = null; }
+                const img = new Image();
+                img.onload = function () {
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    ctx.drawImage(img, 0, 0);
+                    originalImage = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    document.getElementById('placeholder').style.display = 'none';
+                    guideText.style.opacity = '1';
+                    setTimeout(() => { guideText.style.opacity = '0'; }, 3000);
+                    drawHistogram(originalImage.data);
+                }
+                img.src = event.target.result;
+            }
+            reader.readAsDataURL(file);
+        });
+
+        // Hit Testing
+        function isHitThumb(element, clientX) {
+            const rect = element.getBoundingClientRect();
+            const width = rect.width;
+            const min = parseInt(element.min);
+            const max = parseInt(element.max);
+            const val = parseInt(element.value);
+            const percent = (val - min) / (max - min);
+            const thumbX = rect.left + (width * percent);
+            return Math.abs(clientX - thumbX) <= 25;
+        }
+
+        let draggingSliderId = null;
+
+        sliderIds.forEach(id => {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', function (e) {
+                const touchX = e.touches[0].clientX;
+                if (isHitThumb(this, touchX)) draggingSliderId = id;
+                else draggingSliderId = null;
+            }, { passive: true });
+            el.addEventListener('touchend', function () { draggingSliderId = null; });
+            el.addEventListener('input', function () {
+                const newValue = parseInt(this.value);
+                const oldValue = lastValues[id];
+                const diff = newValue - oldValue;
+                if (draggingSliderId !== id && Math.abs(diff) > 1) {
+                    this.value = diff > 0 ? oldValue + 1 : oldValue - 1;
+                }
+                lastValues[id] = parseInt(this.value);
+                document.getElementById('val-' + id).innerText = this.value;
+                applyFilters();
+            });
+            el.addEventListener('dblclick', function (e) {
+                if (isHitThumb(this, e.clientX)) resetSlider(this, id);
+            });
+            let lastTouchTime = 0;
+            el.addEventListener('touchend', function (e) {
+                const currentTime = new Date().getTime();
+                const timeDiff = currentTime - lastTouchTime;
+                const touchX = e.changedTouches[0].clientX;
+                if (timeDiff < 300 && timeDiff > 0 && isHitThumb(this, touchX)) {
+                    e.preventDefault();
+                    resetSlider(this, id);
+                }
+                lastTouchTime = currentTime;
+            });
+        });
+
+        function showOriginal(e) {
+            if (!originalImage) return;
+            if (e.type === 'touchstart') e.preventDefault();
+            isComparing = true;
+            ctx.putImageData(originalImage, 0, 0);
+            drawHistogram(originalImage.data);
+            guideText.innerText = "원본";
+            guideText.style.opacity = '1';
+        }
+
+        function showEdited() {
+            if (!originalImage || !isComparing) return;
+            isComparing = false;
+            applyFilters();
+            guideText.innerText = "보정본";
+            setTimeout(() => { guideText.style.opacity = '0'; }, 1000);
+        }
+
+        canvas.addEventListener('mousedown', showOriginal);
+        canvas.addEventListener('mouseup', showEdited);
+        canvas.addEventListener('mouseleave', showEdited);
+        canvas.addEventListener('touchstart', showOriginal, { passive: false });
+        canvas.addEventListener('touchend', showEdited);
+
+        function resetSlider(element, id) {
+            element.value = 0;
+            lastValues[id] = 0;
+            document.getElementById('val-' + id).innerText = 0;
+            applyFilters();
+        }
+
+        document.getElementById('resetBtn').addEventListener('click', function () {
+            sliderIds.forEach(id => {
+                const el = document.getElementById(id);
+                el.value = 0;
+                lastValues[id] = 0;
+                document.getElementById('val-' + id).innerText = 0;
+            });
+            document.getElementById('grayscale').checked = false;
+            applyFilters();
+        });
+
+        document.getElementById('grayscale').addEventListener('change', applyFilters);
+
+        function applyFilters() {
+            if (!originalImage) return;
+            if (isComparing) return;
+
+            requestAnimationFrame(() => {
+                const settings = {};
+                sliderIds.forEach(id => settings[id] = parseInt(document.getElementById(id).value));
+                const isGrayscale = document.getElementById('grayscale').checked;
+
+                const imageData = new ImageData(new Uint8ClampedArray(originalImage.data), originalImage.width, originalImage.height);
+                const data = imageData.data;
+
+                const exposureFactor = Math.pow(2, settings.exposure / 100);
+                const contrastFactor = (259 * (settings.contrast + 255)) / (255 * (259 - settings.contrast));
+                const centerX = canvas.width / 2; const centerY = canvas.height / 2;
+                const maxDist = Math.sqrt(centerX * centerX + centerY * centerY);
+
+                for (let i = 0; i < data.length; i += 4) {
+                    let r = data[i], g = data[i + 1], b = data[i + 2];
+
+                    r *= exposureFactor; g *= exposureFactor; b *= exposureFactor;
+
+                    r += settings.temperature; b -= settings.temperature;
+                    r += settings.tint; g -= settings.tint; b += settings.tint;
+
+                    r = contrastFactor * (r - 128) + 128;
+                    g = contrastFactor * (g - 128) + 128;
+                    b = contrastFactor * (b - 128) + 128;
+
+                    let lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                    if (lum > 128) { let weight = (lum - 128) / 128; let adj = settings.highlights * weight * 0.5; r += adj; g += adj; b += adj; }
+                    else { let weight = (128 - lum) / 128; let adj = settings.shadows * weight * 0.5; r += adj; g += adj; b += adj; }
+
+                    if (lum > 200) { let weight = (lum - 200) / 55; let adj = settings.whites * weight; r += adj; g += adj; b += adj; }
+                    else if (lum < 55) { let weight = (55 - lum) / 55; let adj = settings.blacks * weight; r += adj; g += adj; b += adj; }
+
+                    r = Math.min(255, Math.max(0, r)); g = Math.min(255, Math.max(0, g)); b = Math.min(255, Math.max(0, b));
+
+                    let max = Math.max(r, g, b); let avg = (r + g + b) / 3;
+                    let amt = (Math.abs(max - avg) * 2) / 255; let vib = settings.vibrance * (1 - amt); let sat = settings.saturation + vib;
+                    if (sat !== 0) { let factor = 1 + (sat / 100); r = avg + (r - avg) * factor; g = avg + (g - avg) * factor; b = avg + (b - avg) * factor; }
+
+                    if (settings.vignette !== 0) {
+                        let x = (i / 4) % canvas.width; let y = Math.floor((i / 4) / canvas.width);
+                        let dist = Math.sqrt((x - centerX) ** 2 + (y - centerY) ** 2);
+                        let factor = (dist / maxDist) * (Math.abs(settings.vignette) / 100) * 1.5;
+                        factor = Math.min(1, Math.max(0, factor));
+
+                        if (settings.vignette < 0) {
+                            let dark = 1 - factor;
+                            r *= dark; g *= dark; b *= dark;
+                        } else {
+                            r += (255 - r) * factor;
+                            g += (255 - g) * factor;
+                            b += (255 - b) * factor;
+                        }
+                    }
+
+                    if (isGrayscale) { let gray = 0.299 * r + 0.587 * g + 0.114 * b; r = g = b = gray; }
+                    data[i] = r; data[i + 1] = g; data[i + 2] = b;
+                }
+                ctx.putImageData(imageData, 0, 0);
+                drawHistogram(data);
+            });
+        }
+
+        // ==========================================================
+        // [v1.7.3] 캔버스 해상도 맞춤 & 배경/격자 그리기
+        // ==========================================================
+        function drawHistogram(data) {
+            // 1. 캔버스 해상도 동기화
+            // 화면에 보이는 크기(clientWidth)와 내부 점 개수(width)가 다르면 맞춰줍니다.
+            if (histCanvas.width !== histCanvas.clientWidth || histCanvas.height !== histCanvas.clientHeight) {
+                histCanvas.width = histCanvas.clientWidth;
+                histCanvas.height = histCanvas.clientHeight;
+            }
+
+            let rHist = new Array(256).fill(0);
+            let gHist = new Array(256).fill(0);
+            let bHist = new Array(256).fill(0);
+
+            let totalPixels = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                rHist[data[i]]++;
+                gHist[data[i + 1]]++;
+                bHist[data[i + 2]]++;
+                totalPixels++;
+            }
+
+            const CLIP_LIMIT = totalPixels * 0.02;
+
+            let maxCount = 0;
+            for (let i = 0; i < 256; i++) {
+                const rVal = Math.min(rHist[i], CLIP_LIMIT);
+                const gVal = Math.min(gHist[i], CLIP_LIMIT);
+                const bVal = Math.min(bHist[i], CLIP_LIMIT);
+                if (rVal > maxCount) maxCount = rVal;
+                if (gVal > maxCount) maxCount = gVal;
+                if (bVal > maxCount) maxCount = bVal;
+            }
+            if (maxCount === 0) maxCount = 1;
+
+            histCtx.clearRect(0, 0, histCanvas.width, histCanvas.height);
+
+            // 2. 격자(Grid) 그리기 (25%, 50%, 75% 지점에 희미한 선)
+            histCtx.strokeStyle = '#444'; // 어두운 회색 선
+            histCtx.lineWidth = 1;
+            histCtx.beginPath();
+            // 가로 4등분 선 그리기
+            for (let i = 1; i < 4; i++) {
+                let x = (histCanvas.width / 4) * i;
+                histCtx.moveTo(x, 0);
+                histCtx.lineTo(x, histCanvas.height);
+            }
+            histCtx.stroke();
+
+            // 3. 그래프 그리기
+            histCtx.globalCompositeOperation = 'screen';
+
+            function drawCurve(hist, color) {
+                histCtx.fillStyle = color;
+                histCtx.beginPath();
+                histCtx.moveTo(0, histCanvas.height);
+
+                // barWidth를 현재 캔버스 너비에 맞춰서 정확하게 계산
+                let barWidth = histCanvas.width / 255;
+
+                for (let j = 0; j < 256; j++) {
+                    let val = Math.min(hist[j], CLIP_LIMIT);
+                    let height = (val / maxCount) * histCanvas.height;
+                    let x = j * barWidth;
+                    let y = histCanvas.height - height;
+                    histCtx.lineTo(x, y);
+                }
+
+                histCtx.lineTo(histCanvas.width, histCanvas.height);
+                histCtx.closePath();
+                histCtx.fill();
+            }
+
+            drawCurve(rHist, 'rgba(255, 0, 0, 0.6)');
+            drawCurve(gHist, 'rgba(0, 255, 0, 0.6)');
+            drawCurve(bHist, 'rgba(0, 0, 255, 0.6)');
+        }
+
+        document.getElementById('saveBtn').addEventListener('click', function () {
+            if (!originalImage) { alert("사진을 먼저 열어주세요!"); return; }
+            let jpegData = canvas.toDataURL('image/jpeg', 1.0);
+            if (originalExifStr) {
+                try {
+                    if (typeof piexif !== 'undefined') {
+                        const newJpeg = piexif.insert(originalExifStr, jpegData);
+                        if (newJpeg) jpegData = newJpeg;
+                    }
+                } catch (e) { console.log("Exif 오류:", e); }
+            }
+            const link = document.createElement('a');
+            link.download = 'edited-photo-' + Date.now() + '.jpg';
+            link.href = jpegData;
+            link.click();
+        });
+    </script>
+</body>
+
+</html>
